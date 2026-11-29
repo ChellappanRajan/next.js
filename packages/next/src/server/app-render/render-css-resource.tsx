@@ -50,18 +50,23 @@ export function renderCssResource(
             nonce: ctx.nonce,
             precedence: precedence,
             href: fullHref,
+            media: entryCssFile.media,
           },
           entryCssFile.content
         )
       )
     } else {
-      preloadCallbacks?.push(() => {
-        ctx.componentMod.preloadStyle(
-          fullHref,
-          ctx.renderOpts.crossOrigin,
-          ctx.nonce
-        )
-      })
+      // Media-bound (mobile split) sheets aren't render-blocking on every
+      // viewport, so don't preload them at high priority.
+      if (!entryCssFile.media) {
+        preloadCallbacks?.push(() => {
+          ctx.componentMod.preloadStyle(
+            fullHref,
+            ctx.renderOpts.crossOrigin,
+            ctx.nonce
+          )
+        })
+      }
 
       elements.push(
         createElement('link', {
@@ -69,6 +74,7 @@ export function renderCssResource(
           rel: 'stylesheet',
           href: fullHref,
           precedence: precedence,
+          media: entryCssFile.media,
           crossOrigin: ctx.renderOpts.crossOrigin,
           nonce: ctx.nonce,
         })

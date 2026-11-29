@@ -89,11 +89,15 @@ interface InlinedCssFile {
   path: string
   inlined: true
   content: string
+  /** Optional `media` attribute for the rendered tag. */
+  media?: string
 }
 
 interface UninlinedCssFile {
   path: string
   inlined: false
+  /** Optional `media` attribute for the rendered tag. */
+  media?: string
 }
 
 export interface ClientReferenceManifest extends ClientReferenceManifestForRsc {
