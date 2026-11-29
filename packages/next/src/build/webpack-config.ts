@@ -2192,6 +2192,7 @@ export default async function getBaseWebpackConfig(
               dev,
               appDir,
               experimentalInlineCss: !!config.experimental.inlineCss,
+              splitMobileCss: !!config.experimental.splitMobileCss,
             })
           : new FlightClientEntryPlugin({
               appDir,

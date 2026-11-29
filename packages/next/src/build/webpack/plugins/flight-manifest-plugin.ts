@@ -27,11 +27,16 @@ import {
 import type { ChunkGroup } from 'webpack'
 import { encodeURIPath } from '../../../shared/lib/encode-uri-path'
 import type { ModuleInfo } from './flight-client-entry-plugin'
+import {
+  MOBILE_CSS_LINK_MEDIA,
+  splitMobileCss,
+} from './split-mobile-css'
 
 interface Options {
   dev: boolean
   appDir: string
   experimentalInlineCss: boolean
+  splitMobileCss?: boolean
 }
 
 /**
@@ -89,11 +94,15 @@ interface InlinedCssFile {
   path: string
   inlined: true
   content: string
+  /** `media` attribute for the rendered tag (mobile split files only). */
+  media?: string
 }
 
 interface UninlinedCssFile {
   path: string
   inlined: false
+  /** `media` attribute for the rendered tag (mobile split files only). */
+  media?: string
 }
 
 export interface ClientReferenceManifest extends ClientReferenceManifestForRsc {
@@ -203,17 +212,24 @@ function mergeManifest(
 
 const PLUGIN_NAME = 'ClientReferenceManifestPlugin'
 
+const splitCache = new WeakMap<
+  webpack.Compilation,
+  Map<string, string | null>
+>()
+
 export class ClientReferenceManifestPlugin {
   dev: Options['dev'] = false
   appDir: Options['appDir']
   appDirBase: string
   experimentalInlineCss: Options['experimentalInlineCss']
+  splitMobileCss: boolean
 
   constructor(options: Options) {
     this.dev = options.dev
     this.appDir = options.appDir
     this.appDirBase = path.dirname(this.appDir) + path.sep
     this.experimentalInlineCss = options.experimentalInlineCss
+    this.splitMobileCss = !!options.splitMobileCss
   }
 
   apply(compiler: webpack.Compiler) {
@@ -228,6 +244,36 @@ export class ClientReferenceManifestPlugin {
         () => this.createAsset(compilation, compiler.context)
       )
     })
+  }
+
+  /**
+   * Splits mobile-only `@media` rules out of `file` into `<name>.mobile.css`.
+   * Returns the new asset name, or null if there was nothing to split.
+   * Memoized per compilation so a CSS file shared by several entrypoints is
+   * only split once.
+   */
+  private splitMobileAsset(
+    compilation: webpack.Compilation,
+    file: string
+  ): string | null {
+    let cache = splitCache.get(compilation)
+    if (!cache) splitCache.set(compilation, (cache = new Map()))
+    if (cache.has(file)) return cache.get(file)!
+
+    let result: string | null = null
+    const asset = compilation.getAsset(file)
+    if (asset) {
+      const raw = asset.source.source()
+      const css = typeof raw === 'string' ? raw : raw.toString()
+      const split = splitMobileCss(css)
+      if (split) {
+        result = file.replace(/\.css$/, '.mobile.css')
+        compilation.updateAsset(file, new sources.RawSource(split.base))
+        compilation.emitAsset(result, new sources.RawSource(split.mobile))
+      }
+    }
+    cache.set(file, result)
+    return result
   }
 
   createAsset(compilation: webpack.Compilation, context: string) {
@@ -291,27 +337,45 @@ export class ClientReferenceManifestPlugin {
         path.sep
       )
 
+      const toCssResource = (file: string, media?: string): CssResource => {
+        const source = compilation.getAsset(file)!.source.source()
+        if (
+          this.experimentalInlineCss &&
+          // Inline CSS currently does not work properly with HMR, so we only
+          // inline CSS in production.
+          !this.dev
+        ) {
+          return {
+            inlined: true,
+            path: file,
+            content: typeof source === 'string' ? source : source.toString(),
+            ...(media ? { media } : {}),
+          }
+        }
+        return {
+          inlined: false,
+          path: file,
+          ...(media ? { media } : {}),
+        }
+      }
+
       manifest.entryCSSFiles[chunkEntryName] = entrypoint
         .getFiles()
         .filter((f) => !f.startsWith('static/css/pages/') && f.endsWith('.css'))
-        .map((file) => {
-          const source = compilation.getAsset(file)!.source.source()
-          if (
-            this.experimentalInlineCss &&
-            // Inline CSS currently does not work properly with HMR, so we only
-            // inline CSS in production.
-            !this.dev
-          ) {
-            return {
-              inlined: true,
-              path: file,
-              content: typeof source === 'string' ? source : source.toString(),
-            }
-          }
-          return {
-            inlined: false,
-            path: file,
-          }
+        .flatMap((file) => {
+          // Split first: inlining reads the (already stripped) asset content.
+          const mobileFile =
+            this.splitMobileCss && !this.dev
+              ? this.splitMobileAsset(compilation, file)
+              : null
+          // Keep the mobile file right after its source so cascade order
+          // between the two is preserved.
+          return mobileFile
+            ? [
+                toCssResource(file),
+                toCssResource(mobileFile, MOBILE_CSS_LINK_MEDIA),
+              ]
+            : [toCssResource(file)]
         })
 
       const requiredChunks = getAppPathRequiredChunks(entrypoint, rootMainFiles)

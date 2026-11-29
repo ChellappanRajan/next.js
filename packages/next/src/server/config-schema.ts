@@ -244,6 +244,7 @@ export const experimentalSchema = {
   disablePostcssPresetEnv: z.boolean().optional(),
   cacheComponents: z.boolean().optional(),
   inlineCss: z.boolean().optional(),
+  splitMobileCss: z.boolean().optional(),
   esmExternals: z.union([z.boolean(), z.literal('loose')]).optional(),
   serverActions: z
     .object({
