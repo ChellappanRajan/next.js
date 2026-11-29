@@ -1,0 +1,10 @@
+{
+  "name": "next-mobile-css-split",
+  "version": "0.1.0",
+  "description": "next.config.js plugin that splits mobile-only @media rules into a separate media-bound stylesheet (App Router, webpack).",
+  "main": "index.js",
+  "files": ["index.js", "split.js", "plugin.js"],
+  "license": "MIT",
+  "peerDependencies": { "next": ">=16" },
+  "dependencies": { "postcss": "^8.4.0" }
+}

@@ -1207,13 +1207,6 @@ export interface ExperimentalConfig {
    */
   inlineCss?: boolean
 
-  /**
-   * Split top-level mobile `@media (max-width: ...)` rules out of App Router
-   * CSS files into a sibling `*.mobile.css` file, linked with a separate
-   * `media` attribute so desktop viewports don't apply it.
-   */
-  splitMobileCss?: boolean
-
   // TODO: Remove this config when the API is stable.
   /**
    * This config allows you to enable the experimental navigation API `forbidden` and `unauthorized`.
@@ -2176,7 +2169,6 @@ export const defaultConfig = Object.freeze({
     transitionIndicator: false,
     gestureTransition: false,
     inlineCss: false,
-    splitMobileCss: false,
     useCache: undefined,
     slowModuleDetection: undefined,
     globalNotFound: false,
